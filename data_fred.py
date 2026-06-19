@@ -1,9 +1,14 @@
 # data_fred.py
 import hashlib
+import time
+from io import StringIO
 from pathlib import Path
 
 import pandas as pd
-from pandas_datareader import data as pdr
+import requests
+
+
+FRED_CSV_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv"
 
 
 def _fred_cache_path(series_ids, start, end, freq):
@@ -28,18 +33,41 @@ def load_fred(
     Load multiple FRED series into a single DataFrame with a DateTimeIndex.
     freq="MS" => monthly start frequency. For rates like GDP (quarterly), we keep as-is.
     """
+    if isinstance(series_ids, str):
+        series_ids = [series_ids]
+    if not series_ids:
+        raise ValueError("series_ids must contain at least one FRED series ID")
+
     cache_path = _fred_cache_path(series_ids, start, end, freq)
 
     try:
-        df = pdr.DataReader(
-            series_ids,
-            "fred",
-            start=start,
-            end=end,
-            timeout=timeout,
-            retry_count=retry_count,
-            pause=pause,
-        )
+        frames = []
+        for series_id in series_ids:
+            params = {"id": series_id, "cosd": start}
+            if end is not None:
+                params["coed"] = end
+
+            response = None
+            for attempt in range(retry_count + 1):
+                try:
+                    response = requests.get(FRED_CSV_URL, params=params, timeout=timeout)
+                    response.raise_for_status()
+                    break
+                except requests.RequestException:
+                    if attempt == retry_count:
+                        raise
+                    time.sleep(pause)
+
+            frame = pd.read_csv(
+                StringIO(response.text),
+                index_col=0,
+                parse_dates=True,
+                na_values=".",
+            )
+            frame.index.name = None
+            frames.append(frame.rename(columns={frame.columns[0]: series_id}))
+
+        df = pd.concat(frames, axis=1)
         df = df.sort_index()
         if freq:
             df = df.asfreq(freq)

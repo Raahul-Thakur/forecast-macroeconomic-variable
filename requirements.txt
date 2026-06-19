@@ -1,6 +1,6 @@
 pandas
 numpy
-pandas-datareader
+requests
 streamlit
 plotly
 statsmodels
