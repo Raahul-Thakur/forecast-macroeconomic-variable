@@ -1,0 +1,13 @@
+pandas
+numpy
+pandas-datareader
+streamlit
+plotly
+statsmodels
+scikit-learn
+pymc
+arviz
+pytensor
+darts
+torch
+pytorch-lightning
